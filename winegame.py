@@ -870,7 +870,7 @@ CASAS = ["Concha y Toro", "Viña Santa Rita", "Cousiño Macul", "Viña Undurraga
     "Viña Leyda", "Haras de Pirque", "Viña Aresti", "Casa Marín", "Viña Matetic", "Viña Maipo", "Los Vascos",
     "Santa Ema", "Calyptra", "Vik", "Viña Pérez Cruz", "Viña Echeverría", "Viña Tamaya", "Viña Falernia",
     "Viña Bisquertt", "Odfjell", "J. Bouchon", "Garage Wine Co.", "Viña Anakena", "Luis Felipe Edwards",
-    "Viña Requingua", "Viña Terranoble", "Clos des Fous"]
+    "Viña Requingua", "Viña Terranoble", "Clos des Fous", "Valle Secreto"]
 
 ALCOHOLES = [f"{v / 2:g}".replace(".", ",") + "%" for v in range(17, 32)]
 
@@ -959,6 +959,12 @@ SECTIONS = [
         ("Calificación (1-5 estrellas)","calificacion","s",None)]),
 ]
 LABEL = {f[1]: f[0] for _, fs in SECTIONS for f in fs}
+# datos extra de la ficha (los carga el Excel de vinos; no son campos del formulario del participante)
+EXTRAS_TEC = [("Composición", "composicion"), ("Cuartel de origen", "cuartel"), ("Guarda", "guarda"), ("T° de servicio", "tserv"), ("pH", "ph"),
+    ("Acidez total (g/L)", "acidez_t"), ("Azúcar residual (g/L)", "azucar_r"), ("Maridaje sugerido", "maridaje_v")]
+EXTRAS_NOTA = [("Color (viña)", "nota_color"), ("Aroma (viña)", "nota_aroma"), ("Boca (viña)", "nota_boca")]
+EXTRA_KEYS = {k for _, k in EXTRAS_TEC + EXTRAS_NOTA}
+LABEL.update({k: l for l, k in EXTRAS_TEC + EXTRAS_NOTA})
 
 OWN = "Escribir respuesta propia"
 
@@ -1009,17 +1015,26 @@ FIELD_ICON = {"lugar": "location_on", "fecha": "calendar_month", "nombre": "wine
     "persistencia": "timer", "astringencia": "texture", "alcohol": "liquor", "balance": "balance", "sabores": "restaurant",
     "maridaje": "dinner_dining", "conclusion": "rate_review", "precio": "payments", "calificacion": "star"}
 
-def wine_card(base):
+def wine_card(base, key=""):
     """Datos del vino (los carga el admin): los participantes solo los ven."""
     if not base:
         st.info("El administrador aún no cargó los datos de este vino.")
         return
-    items = ""
-    for l, k, t, o in SECTIONS[0][1]:
+    def _v(k):
         v = base.get(k, "")
-        v = ", ".join(map(str, v)) if isinstance(v, list) else str(v)
-        items += f'<div class="wi{" full" if t == "m" else ""}"><span>{_html.escape(l)}</span><b>{_html.escape(v) if v else "-"}</b></div>'
-    st.markdown(f'<div class="wcard">{items}</div>', unsafe_allow_html=True)
+        return ", ".join(map(str, v)) if isinstance(v, list) else str(v if v is not None else "")
+    def _grid(rows, full=()):
+        return '<div class="wcard">' + "".join(
+            f'<div class="wi{" full" if (k in full) else ""}"><span>{_html.escape(l)}</span><b>{_html.escape(_v(k)) if _v(k) else "-"}</b></div>'
+            for l, k in rows) + '</div>'
+    st.markdown(_grid([(f[0], f[1]) for f in SECTIONS[0][1]], full={f[1] for f in SECTIONS[0][1] if f[2] == "m"}), unsafe_allow_html=True)
+    tec = [(l, k) for l, k in EXTRAS_TEC if _v(k).strip()]
+    if tec:
+        st.markdown("##### Ficha técnica")
+        st.markdown(_grid(tec, full={"composicion", "guarda", "maridaje_v"}), unsafe_allow_html=True)
+    nota = [(l, k) for l, k in EXTRAS_NOTA if _v(k).strip()]
+    if nota and st.checkbox("Ver la nota de cata de la viña (mejor después de catar)", key=f"nv_{key}"):
+        st.markdown(_grid(nota, full={k for _, k in nota}), unsafe_allow_html=True)
 
 def form_widgets(key, d, base=None):
     """base != None -> la seccion 'Datos del vino' se muestra de solo lectura (vista del participante)."""
@@ -1028,7 +1043,7 @@ def form_widgets(key, d, base=None):
         st.markdown(f'<div class="fsec"><span class="ico"><svg viewBox="0 0 24 24">{SEC_ICON.get(sec, "")}</svg></span><span>{sec}</span></div>',
                     unsafe_allow_html=True)
         if base is not None and sec == SECTIONS[0][0]:
-            wine_card(base)
+            wine_card(base, key)
             continue
         cols, j = st.columns(2), 0
         for l, k, t, opts in fs:
@@ -2071,12 +2086,317 @@ def pag_resultados():
     with t5:
         ui_eliminar(eid)
 
+VINOS_BASE = [{'orden': 1,
+  'nombre': 'Private Carmenere 2024',
+  'lugar': '',
+  'fecha': '',
+  'anio': '2024',
+  'origen': 'D.O. Cachapoal Andes (Valle del Cachapoal)',
+  'alc': '14,5%',
+  'cepas': 'Carmenère',
+  'estilo': 'Tinto con crianza en barrica',
+  'categoria': 'Línea Private (edición limitada)',
+  'casa': 'Valle Secreto',
+  'composicion': '100% Carmenere',
+  'cuartel': 'Cuartel 4 Norte',
+  'guarda': '14 a 16 meses en barricas de roble francés de primer y segundo uso',
+  'tserv': '16° - 18° C',
+  'ph': '3,57',
+  'acidez_t': '3,24',
+  'azucar_r': '2,88',
+  'maridaje_v': 'Pastas, risottos y carnes blancas.',
+  'nota_color': 'De color rojo violáceo.',
+  'nota_aroma': 'Frutos rojos como guinda y casis, toques de chocolate y notas de especias.',
+  'nota_boca': 'Taninos aterciopelados, de estructura redonda y elegante.'},
+ {'orden': 2,
+  'nombre': 'Private Cabernet Franc 2023',
+  'lugar': '',
+  'fecha': '',
+  'anio': '2023',
+  'origen': 'D.O. Cachapoal Andes (Valle del Cachapoal)',
+  'alc': '14,5%',
+  'cepas': 'Cabernet Franc',
+  'estilo': 'Tinto con crianza en barrica',
+  'categoria': 'Línea Private (edición limitada)',
+  'casa': 'Valle Secreto',
+  'composicion': '100% Cabernet Franc',
+  'cuartel': 'C8B',
+  'guarda': '14 a 16 meses en barricas de roble francés de primer y segundo uso',
+  'tserv': '16° - 18° C',
+  'ph': '3,35',
+  'acidez_t': '3,53',
+  'azucar_r': '2,67',
+  'maridaje_v': 'Pastas con salsa de carnes rojas o blancas. Carnes con grasa, como cordero.',
+  'nota_color': 'De color rojo violáceo.',
+  'nota_aroma': 'Elegante y complejo, fresco en nariz, con frutos rojos y negros, notas florales, cacao y café.',
+  'nota_boca': 'Bien estructurado, de taninos elegantes y firmes.'},
+ {'orden': 3,
+  'nombre': 'Private Cabernet Sauvignon 2020',
+  'lugar': '',
+  'fecha': '',
+  'anio': '2020',
+  'origen': 'D.O. Cachapoal Andes (Valle del Cachapoal)',
+  'alc': '14,5%',
+  'cepas': 'Cabernet Sauvignon',
+  'estilo': 'Tinto con crianza en barrica',
+  'categoria': 'Línea Private (edición limitada)',
+  'casa': 'Valle Secreto',
+  'composicion': '100% Cabernet Sauvignon',
+  'cuartel': 'C28',
+  'guarda': '14 a 16 meses en barricas de roble francés de primer y segundo uso',
+  'tserv': '16° - 18° C',
+  'ph': '3,39',
+  'acidez_t': '3,53',
+  'azucar_r': '3,29',
+  'maridaje_v': 'Carnes rojas con alto contenido de grasa, cordero y pato.',
+  'nota_color': 'De color rojo rubí.',
+  'nota_aroma': 'Frutos rojos como arándanos y cerezas, notas de grafito, al final algo de regaliz y notas especiadas. Elegante y complejo.',
+  'nota_boca': 'Bien estructurado, de taninos elegantes y firmes.'},
+ {'orden': 4,
+  'nombre': 'Private Blend 2021',
+  'lugar': '',
+  'fecha': '',
+  'anio': '2021',
+  'origen': 'D.O. Cachapoal Andes (Valle del Cachapoal)',
+  'alc': '14,5%',
+  'cepas': 'Cabernet Sauvignon; Syrah; Carmenère',
+  'estilo': 'Ensamblaje (blend)',
+  'categoria': 'Línea Private (edición limitada)',
+  'casa': 'Valle Secreto',
+  'composicion': '37% Cabernet Sauvignon, 35% Syrah, 28% Carmenere',
+  'cuartel': 'C4S / C27 / C29',
+  'guarda': '14 a 16 meses en barricas de roble francés de primer y segundo uso',
+  'tserv': '16° - 18° C',
+  'ph': '3,55',
+  'acidez_t': '3,39',
+  'azucar_r': '2,88',
+  'maridaje_v': 'Carnes rojas, cordero y pato. Carnes blancas con salsas con crema y quesos mantecosos.',
+  'nota_color': 'De color rojo rubí intenso.',
+  'nota_aroma': 'De amplia gama aromática producto del ensamblaje. Cabernet Sauvignon da la estructura, Syrah la complejidad y Carmenere la elegancia de sus taninos.',
+  'nota_boca': 'Buen cuerpo, deliciosa fruta y persistente final.'},
+ {'orden': 5,
+  'nombre': 'Origen Petit Verdot 2024',
+  'lugar': '',
+  'fecha': '',
+  'anio': '2024',
+  'origen': 'D.O. Cachapoal Andes (Valle del Cachapoal)',
+  'alc': '14%',
+  'cepas': 'Petit Verdot',
+  'estilo': 'Tinto con crianza (estanque ovoide de piedra)',
+  'categoria': 'Línea Origen',
+  'casa': 'Valle Secreto',
+  'composicion': '100% Petit Verdot',
+  'cuartel': 'C8A',
+  'guarda': 'Guarda en estanques ovoides de piedra',
+  'tserv': '16° - 18° C',
+  'ph': '3,49',
+  'acidez_t': '3,63',
+  'azucar_r': '2,97',
+  'maridaje_v': 'Carnes rojas, blancas y quesos.',
+  'nota_color': 'Violáceo intenso.',
+  'nota_aroma': 'Destacan frutos rojos y negros, notas especiadas y elegante final.',
+  'nota_boca': 'Destaca su tanino redondo, con una boca muy equilibrada.'},
+ {'orden': 6,
+  'nombre': 'Profundo 2020',
+  'lugar': '',
+  'fecha': '',
+  'anio': '2020',
+  'origen': 'D.O. Cachapoal Andes (Valle del Cachapoal)',
+  'alc': '14,7%',
+  'cepas': 'Cabernet Sauvignon; Cabernet Franc; Carmenère; Syrah; Petit Verdot',
+  'estilo': 'Ensamblaje (blend)',
+  'categoria': 'Ícono',
+  'casa': 'Valle Secreto',
+  'composicion': '35% Cabernet Sauvignon, 25% Cabernet Franc, 15% Carmenere, 15% Syrah, 10% Petit Verdot',
+  'cuartel': 'C3 / C4N / C8A / C8B / C28',
+  'guarda': '24 meses en barricas Magnum de 500 L, roble francés de primer uso',
+  'tserv': '16° - 18° C',
+  'ph': '3,39',
+  'acidez_t': '3,55',
+  'azucar_r': '2,96',
+  'maridaje_v': 'Cordero, carnes de caza y pato.',
+  'nota_color': 'Intenso color rojo cereza.',
+  'nota_aroma': 'Frutos rojos maduros, algunas especias, flores como violeta y sutiles notas de tabaco.',
+  'nota_boca': 'Amplio y estructurado, con taninos elegantes y firmes; final largo y persistente.'},
+ {'orden': 7,
+  'nombre': 'First Edition Late Harvest 2023',
+  'lugar': '',
+  'fecha': '',
+  'anio': '2023',
+  'origen': 'D.O. Cachapoal Andes (Valle del Cachapoal)',
+  'alc': '12,8%',
+  'cepas': 'Viognier',
+  'estilo': 'Dulce / cosecha tardía',
+  'categoria': 'Línea First Edition',
+  'casa': 'Valle Secreto',
+  'composicion': '100% Viognier',
+  'cuartel': 'C7A',
+  'guarda': '',
+  'tserv': '8° a 10° C',
+  'ph': '3,12',
+  'acidez_t': '3,53',
+  'azucar_r': '46',
+  'maridaje_v': 'Postres preferentemente cítricos, frutas frescas y quesos maduros.',
+  'nota_color': 'Amarillo oro brillante.',
+  'nota_aroma': 'Miel; predominan los frutos tropicales en nariz.',
+  'nota_boca': 'Excelente equilibrio entre dulzor y acidez.'}]
+WX = [('Orden', 'orden'),
+ ('Nombre del vino', 'nombre'),
+ ('Lugar', 'lugar'),
+ ('Fecha', 'fecha'),
+ ('Año', 'anio'),
+ ('Origen/Zona', 'origen'),
+ ('Alc.', 'alc'),
+ ('Cepas (separadas por ;)', 'cepas'),
+ ('Estilo', 'estilo'),
+ ('Categoría', 'categoria'),
+ ('Casa productora', 'casa'),
+ ('Composición', 'composicion'),
+ ('Cuartel de origen', 'cuartel'),
+ ('Guarda', 'guarda'),
+ ('T° de servicio', 'tserv'),
+ ('pH', 'ph'),
+ ('Acidez total (g/L)', 'acidez_t'),
+ ('Azúcar residual (g/L)', 'azucar_r'),
+ ('Maridaje sugerido', 'maridaje_v'),
+ ('Color (viña)', 'nota_color'),
+ ('Aroma (viña)', 'nota_aroma'),
+ ('Boca (viña)', 'nota_boca')]
+WX_MAP = {}
+
+def _hk(h):
+    return _wnorm(str(h).split("(")[0])
+
+def plantilla_vinos():
+    buf = io.BytesIO()
+    pd.DataFrame([{h: x[k] for h, k in WX} for x in VINOS_BASE]).to_excel(buf, index=False, sheet_name="Vinos")
+    return buf.getvalue()
+
+def _clean(x):
+    if x is None or (not isinstance(x, str) and pd.isna(x)):
+        return ""
+    return str(x).strip()
+
+def parse_vinos(d):
+    """Devuelve (filas_ordenadas, errores). Cada fila = dict con las claves de WX."""
+    hm = {_hk(h): k for h, k in WX}
+    cols = {c: hm[_hk(c)] for c in d.columns if _hk(c) in hm}
+    if "nombre" not in cols.values():
+        return [], ["Falta la columna 'Nombre del vino'."]
+    rows = []
+    for i, rec in enumerate(d.to_dict("records")):
+        r = {cols[c]: _clean(rec[c]) for c in cols}
+        if not r.get("nombre"):
+            continue
+        o = r.pop("orden", "")
+        try:
+            o = float(str(o).replace(",", "."))
+        except ValueError:
+            o = 10 ** 6 + i
+        if r.get("anio", "").endswith(".0"):
+            r["anio"] = r["anio"][:-2]
+        a = r.get("alc", "")
+        if a:
+            try:
+                f = float(a.replace("%", "").replace(",", "."))
+                f = f * 100 if f <= 1 else f
+                r["alc"] = f"{f:g}".replace(".", ",") + "%"
+            except ValueError:
+                pass
+        if r.get("fecha"):
+            try:
+                r["fecha"] = pd.to_datetime(r["fecha"], dayfirst=True).strftime("%d/%m/%Y")
+            except Exception:
+                pass
+        r["cepas"] = [x.strip() for x in re.split(r"[;\n]", r.get("cepas", "")) if x.strip()]
+        rows.append((o, i, r))
+    rows.sort(key=lambda t: (t[0], t[1]))
+    if not rows:
+        return [], ["El Excel no tiene vinos (la columna 'Nombre del vino' está vacía)."]
+    return [r for _, _, r in rows], []
+
+def aplicar_vinos(eid, rows):
+    c = conn()
+    with c:
+        c.execute("DELETE FROM wines WHERE event_id=?", (eid,))
+        c.execute("DELETE FROM fnames WHERE event_id=?", (eid,))
+        c.executemany("INSERT INTO wines VALUES(?,?,?,?)", [(eid, i, json.dumps(r, ensure_ascii=False), now()) for i, r in enumerate(rows, 1)])
+        c.executemany("INSERT INTO fnames VALUES(?,?,?)", [(eid, i, r["nombre"]) for i, r in enumerate(rows, 1)])
+        c.execute("UPDATE events SET n_formularios=? WHERE id=?", (len(rows), eid))
+    c.close()
+    st.cache_data.clear()
+
+def reordenar_formularios(eid, new):
+    """new[i] = nueva posicion del formulario i+1. Mueve ficha, nombre, formularios de participantes y votos juntos."""
+    c = conn()
+    with c:
+        for t in ("forms", "wines", "fnames", "votes"):
+            c.execute(f"UPDATE {t} SET form_no=form_no+10000 WHERE event_id=?", (eid,))
+            c.executemany(f"UPDATE {t} SET form_no=? WHERE event_id=? AND form_no=?", [(int(nw), eid, i + 1 + 10000) for i, nw in enumerate(new)])
+    c.close()
+    st.cache_data.clear()
+
+def ui_import_vinos(eid):
+    ss = st.session_state
+    if "vmsg" in ss:
+        st.success(ss.pop("vmsg"))
+    with st.expander(":material/upload_file: Cargar vinos desde Excel (nombres y fichas automáticos)"):
+        st.caption("Cada fila = un vino = un formulario. El nombre del formulario será el nombre del vino y la ficha se carga sola. "
+                   "El orden de las filas (o la columna Orden) define el orden de los formularios. Al subir el archivo se reemplazan los nombres y fichas del evento.")
+        st.download_button("Descargar Excel con los 7 vinos (plantilla)", plantilla_vinos(), "vinos_formularios.xlsx", key=f"tplv{eid}")
+        up = st.file_uploader("Subir Excel de vinos", type=["xlsx"], key=f"upv{eid}")
+        if up:
+            sig = f"{eid}|{up.name}|{up.size}"
+            if ss.get("vsig") != sig:
+                try:
+                    rows, err = parse_vinos(pd.read_excel(up, dtype=str))
+                except Exception as ex:
+                    rows, err = [], [f"No se pudo leer el archivo: {ex}"]
+                if err:
+                    st.error(" | ".join(err))
+                else:
+                    aplicar_vinos(eid, rows)
+                    ss.vsig = sig
+                    ss.wimp = ss.get("wimp", 0) + 1
+                    ss.vmsg = f"{len(rows)} vinos cargados: formularios renombrados y fichas listas para los participantes."
+                    st.rerun()
+            elif st.button("Volver a cargar este archivo", key=f"rel{eid}"):
+                ss.pop("vsig", None)
+                st.rerun()
+
+def ui_orden_vinos(eid, n):
+    ss = st.session_state
+    nm = fnames(eid)
+    with st.expander(":material/swap_vert: Ordenar los formularios"):
+        st.caption("Cambia la columna «Nueva posición» (números del 1 al %d sin repetir) y aplica. Las fichas, nombres, formularios de participantes y votos se mueven juntos." % n)
+        base = pd.DataFrame({"Posición actual": list(range(1, n + 1)), "Vino": [nm.get(k, f"Formulario {k}") for k in range(1, n + 1)],
+                             "Nueva posición": list(range(1, n + 1))})
+        ed = st.data_editor(base, hide_index=True, disabled=["Posición actual", "Vino"], key=f"ord{eid}_{ss.get('wimp', 0)}",
+                            column_config={"Nueva posición": st.column_config.NumberColumn(min_value=1, max_value=n, step=1)})
+        if st.button("Aplicar orden", type="primary", key=f"aord{eid}"):
+            try:
+                new = [int(x) for x in ed["Nueva posición"]]
+            except (TypeError, ValueError):
+                new = []
+            if sorted(new) != list(range(1, n + 1)):
+                st.error(f"Usa cada número del 1 al {n} una sola vez.")
+            elif new == list(range(1, n + 1)):
+                st.info("El orden no cambió.")
+            else:
+                reordenar_formularios(eid, new)
+                ss.wimp = ss.get("wimp", 0) + 1
+                ss.vmsg = "Orden de formularios actualizado."
+                st.rerun()
+
 def pag_formularios():
     st.subheader("Formularios de cata")
     eid = pick_event("ev_frm")
     if eid is None:
         return
+    ui_import_vinos(eid)
     n = int(df("SELECT n_formularios FROM events WHERE id=?", (eid,)).n_formularios[0])
+    if n > 1:
+        ui_orden_vinos(eid, n)
     t1, t2 = st.tabs([":material/wine_bar: Ficha del vino (admin)", ":material/groups: Formularios de participantes"])
     with t1:
         if n == 0:
@@ -2087,8 +2407,9 @@ def pag_formularios():
             d = json.loads(ex.data[0]) if len(ex) else wine_default(nm.get(k, ""))
             st.caption("Los participantes verán estos datos sin poder editarlos. Puedes guardar la ficha aunque falten campos.")
             with st.container():
-                data = form_widgets(f"a{eid}_{k}", d)
+                data = form_widgets(f"a{eid}_{k}_{st.session_state.get('wimp', 0)}", d)
                 if st.button("Guardar ficha", type="primary", key=f"sv_a{eid}_{k}"):
+                    data = {**{kk: vv for kk, vv in d.items() if kk in EXTRA_KEYS}, **data}
                     falta = [fld[0] for fld in SECTIONS[0][1] if data.get(fld[1]) in ("", None, [])]
                     run("""INSERT INTO wines VALUES(?,?,?,?) ON CONFLICT(event_id,form_no)
                            DO UPDATE SET data=excluded.data, ts=excluded.ts""",
